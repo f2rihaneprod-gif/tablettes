@@ -1,0 +1,62 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Names Display admin</title>
+<style>body{font:16px sans-serif;margin:16px;max-width:950px}.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+select,button,textarea,input{font-size:16px;padding:6px}textarea{width:100%;box-sizing:border-box;height:130px;font-size:28px}
+#L div{padding:8px;border:1px solid #ccc;cursor:pointer}#L .on{background:#cde}
+#pv{height:100px;display:flex;align-items:center;justify-content:center;font-size:32px;white-space:pre;overflow:hidden}</style>
+<div id=lg hidden><h3>Admin password</h3><input id=pw type=password> <button onclick=login()>Enter</button></div>
+<div id=ap hidden>
+<div class=r><b>SESSION</b><select id=sb onchange="S.active=+this.value;draw();save()"></select>
+<button onclick=sNew()>+ New</button><button onclick=sDup()>Duplicate</button><button onclick=sRen()>Rename</button><button onclick=sDel()>Delete</button></div>
+<div class=r><b>FONT</b><select id=fb onchange="S.font=this.value;pv();save()"></select></div>
+<p>Tablets open <b id=u></b> and pick their name.</p>
+<div style="display:flex;gap:16px;flex-wrap:wrap"><div style="flex:1;min-width:220px"><div id=L></div>
+<div class=r><button onclick=tAdd()>+ Add</button><button onclick=tRen()>Rename</button><button onclick=tDel()>Delete</button></div></div>
+<div style="flex:3;min-width:280px"><textarea id=tx oninput=edit() placeholder="Name for this tablet in this session"></textarea>
+<div class=r><label><input type=checkbox id=bd onchange=edit()> Bold</label><label>Text <input type=color id=co oninput=edit()></label><label>Background <input type=color id=bg oninput=edit()></label></div>
+<div class=r><button onclick="pic.click()">Picture instead of name...</button><button onclick=rmPic()>Remove picture</button><input type=file id=pic accept="image/*" hidden onchange=upPic()><span id=im></span></div>
+<div id=pv></div></div></div>
+<div class=r><button onclick="imp.click()">Import old tablets.json</button><input type=file id=imp hidden onchange=impJ()></div>
+</div>
+<script>
+let S,pw=localStorage.pw||'',cur=0,tm;
+const $=id=>document.getElementById(id),G=['sans-serif','serif','monospace','cursive'];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const A=()=>S.sessions.find(x=>x.id==S.active)||S.sessions[0],T=()=>S.tablets[cur];
+function C(){const t=T();if(!t)return null;const d=A().data;
+ return d[t.id]=Object.assign({shown:[],bold:true,color:'#ffffff',bg:'#000000',image:'',image_name:''},d[t.id])}
+async function load(){const r=await fetch('/api/state?all=1',{headers:{'x-admin':pw}});
+ if(r.ok){S=await r.json();$('lg').hidden=true;$('ap').hidden=false;draw()}else $('lg').hidden=false}
+function login(){pw=$('pw').value;localStorage.pw=pw;load()}
+function save(){clearTimeout(tm);tm=setTimeout(()=>fetch('/api/state',{method:'POST',headers:{'x-admin':pw,'content-type':'application/json'},body:JSON.stringify(S)}),500)}
+function list(){$('L').innerHTML=S.tablets.map((t,i)=>`<div class="${i==cur?'on':''}" onclick="cur=${i};draw()">${esc(t.name)} - ${esc(((A().data[t.id]||{}).shown||[])[0]||'')}</div>`).join('')}
+function pv(){const c=C(),p=$('pv');if(!c)return;
+ p.style.cssText=`background:${c.bg};color:${c.color};font-weight:${c.bold?700:400};font-family:${S.font}`;
+ if(c.image)p.innerHTML=`<img src="/api/img?n=${c.image}" style="height:100%">`;else p.textContent=c.shown[0]||'Preview';
+ $('im').textContent=c.image?'Picture: '+c.image_name:''}
+function draw(){
+ $('sb').innerHTML=S.sessions.map(x=>`<option value=${x.id}>${esc(x.name)}</option>`).join('');$('sb').value=A().id;
+ $('fb').innerHTML=G.map(f=>`<option>${f}</option>`).join('');$('fb').value=S.font;$('u').textContent=location.origin;
+ cur=Math.max(0,Math.min(cur,S.tablets.length-1));list();const c=C();
+ if(c){$('tx').value=c.shown[0]||'';$('bd').checked=c.bold;$('co').value=c.color;$('bg').value=c.bg;pv()}}
+function edit(){const c=C();if(!c)return;const v=$('tx').value.trim();
+ c.shown=v?[v]:[];c.bold=$('bd').checked;c.color=$('co').value;c.bg=$('bg').value;pv();list();save()}
+function sAdd(n,data){if(!n)return;S.sessions.push({id:S.nexts,name:n,data});S.active=S.nexts++;draw();save()}
+const sNew=()=>sAdd(prompt('Session name','Session '+S.nexts),{});
+const sDup=()=>sAdd(prompt('Name',A().name+' copy'),JSON.parse(JSON.stringify(A().data)));
+function sRen(){const n=prompt('Name',A().name);if(n){A().name=n;draw();save()}}
+function sDel(){if(S.sessions.length<2)return alert('Need at least one session');
+ const a=A();if(confirm('Delete session '+a.name+'?')){S.sessions=S.sessions.filter(x=>x!==a);S.active=S.sessions[0].id;draw();save()}}
+function tAdd(){const n=prompt('Name','Tablet '+S.next);if(n){S.tablets.push({id:S.next++,name:n});cur=S.tablets.length-1;draw();save()}}
+function tRen(){const t=T(),n=t&&prompt('Name',t.name);if(n){t.name=n;draw();save()}}
+function tDel(){const t=T();if(t&&confirm('Delete '+t.name+' in all sessions?')){S.tablets.splice(cur,1);S.sessions.forEach(x=>delete x.data[t.id]);draw();save()}}
+async function upPic(){const f=$('pic').files[0],c=C();if(!f||!c)return;
+ const b=await createImageBitmap(f),k=Math.min(1,1280/Math.max(b.width,b.height)),cv=document.createElement('canvas');
+ cv.width=b.width*k;cv.height=b.height*k;cv.getContext('2d').drawImage(b,0,0,cv.width,cv.height);
+ const r=await fetch('/api/img',{method:'POST',headers:{'x-admin':pw,'content-type':'application/json'},body:JSON.stringify({data:cv.toDataURL('image/jpeg',.8)})});
+ if(!r.ok)return alert('Upload failed');c.image=(await r.json()).n;c.image_name=f.name;$('pic').value='';pv();list();save()}
+function rmPic(){const c=C();if(c){c.image=c.image_name='';pv();list();save()}}
+async function impJ(){const j=JSON.parse(await $('imp').files[0].text());if(!j.sessions)return alert('Not a tablets.json');
+ j.font=G.includes(j.font)?j.font:'sans-serif';j.sessions.forEach(s=>Object.values(s.data).forEach(c=>{c.image=c.image_name=''}));
+ S=j;cur=0;draw();save()}
+load();
+</script>

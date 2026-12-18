@@ -1,0 +1,41 @@
+<!doctype html><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<link rel=manifest href=/manifest.json><meta name=theme-color content="#000000"><title>Names</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:sans-serif}
+body{display:flex;transition:background .2s}
+#w{margin:auto;text-align:center}#w div{padding:.08em 0;white-space:pre}
+#p{display:none;margin:auto;text-align:center;color:#fff;width:100%}
+#p button{display:block;margin:14px auto;width:80vw;max-width:500px;font-size:28px;padding:22px;border-radius:14px;border:0}
+#c{display:none;position:fixed;top:10px;left:10px;font-size:20px;padding:12px 18px;border-radius:10px;border:0;opacity:.7}
+</style><body><div id=w></div><div id=p></div><button id=c>&#8592; Change tablet</button>
+<script>
+const FIX=(location.pathname.match(/^\/t\/(\d+)/)||[])[1]||'';
+let id=FIX||localStorage.getItem('tid')||'',last='',ct,tm;
+const w=document.getElementById('w'),p=document.getElementById('p'),c=document.getElementById('c');
+function fit(){if(w.querySelector('img'))return;let s=Math.min(innerHeight,innerWidth)*.5;w.style.fontSize=s+'px';
+ while(s>8&&(w.offsetHeight>innerHeight*.95||w.offsetWidth>innerWidth*.95)){s*=.93;w.style.fontSize=s+'px'}}
+function fs(){const e=document.documentElement;e.requestFullscreen&&e.requestFullscreen().catch(()=>{});
+ navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}
+async function picker(){id='';last='';localStorage.removeItem('tid');w.style.display='none';c.style.display='none';
+ p.style.display='block';document.body.style.background='#000';p.innerHTML='<h2>Choose this tablet</h2>';
+ try{const r=await fetch('/api/state',{cache:'no-store'});(await r.json()).tablets.forEach(t=>{
+  const b=document.createElement('button');b.textContent=t.name;
+  b.onclick=()=>{localStorage.setItem('tid',t.id);id=String(t.id);history.pushState({t:1},'');
+   p.style.display='none';w.style.display='block';fs();update()};
+  p.appendChild(b)})}catch(e){p.innerHTML+='<p>Cannot reach server...</p>';setTimeout(picker,3000)}}
+async function update(){if(!id)return;try{const t=await(await fetch('/api/state?t='+id,{cache:'no-store'})).text();
+ if(t===last)return;last=t;const d=JSON.parse(t);if(!d.id)return picker();
+ document.body.style.background=d.bg||'#000';w.style.color=d.color||'#fff';w.style.fontWeight=d.bold?'700':'400';
+ w.style.fontFamily=d.font||'sans-serif';w.innerHTML='';
+ if(d.image){const im=document.createElement('img');im.src='/api/img?n='+encodeURIComponent(d.image);
+  im.style.cssText='display:block;width:100vw;height:100vh;object-fit:contain';w.appendChild(im);return}
+ (d.shown||[]).forEach(n=>{const e=document.createElement('div');e.dir='auto';e.textContent=n;w.appendChild(e)});fit()}catch(e){}}
+async function loop(){await update();setTimeout(loop,3000)}
+if(!id)picker();else history.pushState({t:1},'');
+loop();addEventListener('resize',fit);addEventListener('popstate',picker);
+document.body.addEventListener('click',()=>{fs();if(id){c.style.display='block';clearTimeout(ct);ct=setTimeout(()=>c.style.display='none',4000)}});
+c.onclick=e=>{e.stopPropagation();picker()};
+addEventListener('touchstart',()=>{tm=setTimeout(picker,3000)});
+addEventListener('touchend',()=>clearTimeout(tm));addEventListener('touchcancel',()=>clearTimeout(tm));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+</script>
